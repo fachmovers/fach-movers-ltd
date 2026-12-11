@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth } from './lib/firebase';
+import { onIdTokenChanged, type User } from 'firebase/auth';
+import { auth, completeGoogleRedirect, refreshCurrentUser } from './lib/firebase';
 import type {
   PropertySize,
   QuoteBreakdown,
@@ -8,6 +8,7 @@ import type {
   SavedQuote,
   ServiceType,
 } from './types/moving';
+import { KENYA_CITIES } from './lib/quoteEngine';
 import { getServiceBySlug } from './data/servicesData';
 import { getGeoPageBySlug } from './data/geoPagesData';
 import { getBlogArticleBySlug, getBlogCategoryBySlug } from './data/blogData';
@@ -82,6 +83,7 @@ function normalizePath(pathname: string): string {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [, setAuthRevision] = useState(0);
   const [currentPath, setCurrentPath] = useState<string>(() =>
     normalizePath(window.location.pathname)
   );
@@ -93,11 +95,21 @@ export default function App() {
   const [highlightBookingRef, setHighlightBookingRef] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+    completeGoogleRedirect().catch(() => {
+      // Redirect result handled silently; errors surface during active sign-in attempts
+    });
+    const unsubscribe = onIdTokenChanged(auth, (nextUser) => {
       setUser(nextUser);
+      setAuthRevision((r) => r + 1);
       setAuthReady(true);
     });
     return unsubscribe;
+  }, []);
+
+  const handleRefreshAuth = useCallback(async () => {
+    const refreshed = await refreshCurrentUser();
+    setUser(refreshed);
+    setAuthRevision((r) => r + 1);
   }, []);
 
   useEffect(() => {
@@ -436,11 +448,22 @@ export default function App() {
     if (currentPath === '/pricing') {
       return (
         <PricingPage
-          onOpenCalculator={(size, svc) => {
+          onOpenCalculator={(size, svc, destinationCity) => {
+            const matchedCity = destinationCity
+              ? KENYA_CITIES.find((c) => c.name === destinationCity)
+              : undefined;
             setQuoteInput((prev) => ({
               ...prev,
               propertySize: size || prev.propertySize,
               serviceType: svc || prev.serviceType,
+              ...(matchedCity
+                ? {
+                    originCity: 'Nairobi',
+                    originArea: 'Westlands',
+                    destinationCity: matchedCity.name,
+                    destinationArea: matchedCity.sampleAreas[0] || 'CBD',
+                  }
+                : {}),
             }));
             navigateTo('/quote');
           }}
@@ -505,6 +528,7 @@ export default function App() {
           user={user}
           authReady={authReady}
           onNavigatePath={navigateTo}
+          onRefreshAuth={handleRefreshAuth}
         />
       );
     }

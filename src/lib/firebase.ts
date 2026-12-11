@@ -1,5 +1,20 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  linkWithCredential,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -10,6 +25,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const ADMIN_EMAIL = 'chrispakio22@gmail.com';
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
 async function testConnection() {
   try {
@@ -76,6 +92,52 @@ export function handleFirestoreError(
 
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function signInWithGoogleRedirect() {
+  return signInWithRedirect(auth, googleProvider);
+}
+
+export async function completeGoogleRedirect() {
+  return getRedirectResult(auth);
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function claimAccountWithEmail(email: string, password: string) {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  if (!cred.user.emailVerified) {
+    await sendEmailVerification(cred.user);
+  }
+  return cred;
+}
+
+export async function attachPasswordToCurrentUser(password: string) {
+  const current = auth.currentUser;
+  if (!current || !current.email) {
+    throw new Error('Sign in with Google first to attach a password to your account.');
+  }
+  const credential = EmailAuthProvider.credential(current.email, password);
+  return linkWithCredential(current, credential);
+}
+
+export async function sendVerificationEmail() {
+  if (auth.currentUser && !auth.currentUser.emailVerified) {
+    await sendEmailVerification(auth.currentUser);
+  }
+}
+
+export async function refreshCurrentUser(): Promise<User | null> {
+  if (!auth.currentUser) return null;
+  await reload(auth.currentUser);
+  await auth.currentUser.getIdToken(true);
+  return auth.currentUser;
+}
+
+export async function sendAdminPasswordReset(email: string) {
+  return sendPasswordResetEmail(auth, email.trim());
 }
 
 export async function signOutUser() {

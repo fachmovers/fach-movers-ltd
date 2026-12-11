@@ -115,6 +115,30 @@ export const KENYA_CITIES: CityInfo[] = [
     defaultHub: 'Mombasa',
     sampleAreas: ['Casuarina', 'Silversands', 'CBD'],
   },
+  {
+    name: 'Meru',
+    county: 'Meru County',
+    lat: 0.0463,
+    lon: 37.6559,
+    defaultHub: 'Nairobi Embakasi',
+    sampleAreas: ['Milimani', 'Makutano', 'Meru Town', 'Kinoru', 'Gitoro'],
+  },
+  {
+    name: 'Kakamega',
+    county: 'Kakamega County',
+    lat: 0.2827,
+    lon: 34.7519,
+    defaultHub: 'Nairobi Westlands',
+    sampleAreas: ['Milimani', 'Lurambi', 'Kakamega Town', 'Amalemba', 'Sichirayi'],
+  },
+  {
+    name: 'Kisii',
+    county: 'Kisii County',
+    lat: -0.6817,
+    lon: 34.7667,
+    defaultHub: 'Nairobi Westlands',
+    sampleAreas: ['Milimani', 'Kisii CBD', 'Nyanchwa', 'Mwembe', 'Daraja Mbili'],
+  },
 ];
 
 export const SERVICE_TYPE_META: Record<
@@ -374,15 +398,36 @@ export function calculateInstantQuote(input: QuoteInput): QuoteBreakdown {
   const distanceKm = estimateKenyaHighwayDistanceKm(input.originCity, input.destinationCity);
   const baseFeeKes = Math.round((sizeMeta.baseFeeKes * serviceMeta.multiplier) / 100) * 100;
 
-  // First 15km included in base dispatch; beyond that per-km rate scaled lightly by truck size
+  // First 15km included in base dispatch.
+  // Metro/short-haul (< 75km) scales linearly; inter-county corridors (>= 75km)
+  // use a dedicated highway mobilization floor + tapered per-km rate so routes such
+  // as Nairobi -> Naivasha, Nakuru, Meru, Kisii, Eldoret, Kisumu, Kakamega, Mombasa,
+  // Kilifi & Malindi align around ~40k (1BR), ~70k (2BR), and ~90k (3BR).
   const chargeableKm = Math.max(0, distanceKm - 15);
-  const perKmRate =
-    input.propertySize === '4_plus_villa' || input.propertySize === 'enterprise_floor'
-      ? 145
-      : input.propertySize === '3_bedroom' || input.propertySize === 'small_office'
-        ? 125
-        : 95;
-  const distanceFeeKes = Math.round((chargeableKm * perKmRate) / 100) * 100;
+  let distanceFeeKes = 0;
+
+  if (distanceKm >= 75 && input.originCity !== input.destinationCity) {
+    const extraHighwayKm = distanceKm - 75;
+    const corridorTierMap: Record<PropertySize, { base: number; perKm: number }> = {
+      bedsitter: { base: 13500, perKm: 10 },
+      '1_bedroom': { base: 17800, perKm: 12 },
+      '2_bedroom': { base: 35500, perKm: 18 },
+      '3_bedroom': { base: 42000, perKm: 20 },
+      '4_plus_villa': { base: 54000, perKm: 26 },
+      small_office: { base: 42000, perKm: 20 },
+      enterprise_floor: { base: 68000, perKm: 32 },
+    };
+    const tier = corridorTierMap[input.propertySize];
+    distanceFeeKes = Math.round((tier.base + extraHighwayKm * tier.perKm) / 100) * 100;
+  } else {
+    const perKmRate =
+      input.propertySize === '4_plus_villa' || input.propertySize === 'enterprise_floor'
+        ? 145
+        : input.propertySize === '3_bedroom' || input.propertySize === 'small_office'
+          ? 125
+          : 95;
+    distanceFeeKes = Math.round((chargeableKm * perKmRate) / 100) * 100;
+  }
 
   const packingFeeKes = Math.round((sizeMeta.basePackingKes * packingMeta.factor) / 100) * 100;
 

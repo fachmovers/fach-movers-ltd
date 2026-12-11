@@ -311,13 +311,13 @@ export function LandingPage({
             <div className="lg:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
               <div>
                 <p className="text-xs text-slate-500 mb-2">
-                  Nairobi ↔ Mombasa · Nakuru · Kisumu · Eldoret · Nanyuki
+                  Nairobi ↔ Mombasa · Kisumu · Eldoret · Nakuru · Meru · Malindi
                 </p>
                 <h3 className="font-display text-2xl font-bold text-slate-900">
                   03. Long-Distance Inter-County & Coastal Transit
                 </h3>
                 <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-                  Dedicated single-client trucks or scheduled consolidated coastal runs connecting Nairobi, Mombasa, Nakuru, Kisumu, Eldoret, and Kilifi. Every long-haul load is seal-numbered at origin and tracked in your customer dashboard until final sign-off.
+                  Dedicated single-client trucks or scheduled runs connecting Nairobi with Mombasa, Kisumu, Eldoret, Nakuru, Naivasha, Meru, Kakamega, Kisii, Kilifi, and Malindi. Every long-haul load is seal-numbered at origin and tracked in your customer dashboard until final sign-off.
                 </p>
                 <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5 border-t border-slate-100 text-xs text-slate-700">
                   <div>

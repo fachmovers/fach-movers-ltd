@@ -28,7 +28,7 @@ import type {
   UserProfile,
 } from '../types/moving';
 import { formatKes, HUB_DETAILS, PROPERTY_SIZE_META, SERVICE_TYPE_META } from '../lib/quoteEngine';
-import { signInWithGoogle, signOutUser } from '../lib/firebase';
+import { signInWithGoogle, signInWithGoogleRedirect, signOutUser } from '../lib/firebase';
 import {
   addInventoryItem,
   adminUpdateDispatch,
@@ -99,6 +99,8 @@ export function CustomerDashboard({
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [suggestRedirect, setSuggestRedirect] = useState(false);
 
   // Selection & Filters
   const [selectedBookingId, setSelectedBookingId] = useState<string>('');
@@ -306,10 +308,41 @@ export function CustomerDashboard({
   };
 
   const handleSignIn = async () => {
+    setAuthError(null);
+    setSuggestRedirect(false);
     setSigningIn(true);
     try {
       await signInWithGoogle();
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const msg = `${code} ${err instanceof Error ? err.message : ''}`.toLowerCase();
+      if (msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setAuthError(
+          `Domain "${host}" is not yet authorized in Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (msg.includes('popup-blocked') || msg.includes('popup-closed-by-user')) {
+        setAuthError('Google sign-in popup was blocked or closed. Try "Use Redirect Sign-In" below.');
+        setSuggestRedirect(true);
+      } else {
+        setAuthError('Google sign-in could not complete. Try "Use Redirect Sign-In" below.');
+        setSuggestRedirect(true);
+      }
     } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleRedirectSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch {
+      setAuthError('Unable to start redirect sign-in. Verify domain authorization in Firebase Console.');
       setSigningIn(false);
     }
   };
@@ -352,12 +385,34 @@ export function CustomerDashboard({
             </button>
             <button
               type="button"
+              disabled={signingIn}
+              onClick={handleRedirectSignIn}
+              className="px-4 py-3 text-xs font-semibold text-[#102A5C] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+            >
+              Use Redirect Sign-In
+            </button>
+            <button
+              type="button"
               onClick={onOpenCalculator}
               className="px-4 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               Calculate a Quote First
             </button>
           </div>
+          {authError && (
+            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 space-y-1.5">
+              <p>{authError}</p>
+              {suggestRedirect && (
+                <button
+                  type="button"
+                  onClick={handleRedirectSignIn}
+                  className="font-semibold text-[#102A5C] underline cursor-pointer"
+                >
+                  Try Redirect Sign-In Now
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );

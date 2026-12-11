@@ -173,9 +173,9 @@ export const BLOG_ARTICLES_PART_1: BlogArticle[] = [
         },
       },
       {
-        heading: 'What Shifts Your Final Quotation?',
+        heading: 'Inter-County Long-Distance Benchmarks (From Nairobi)',
         paragraphs: [
-          'Inter-county moves such as Nairobi to Mombasa (~485 km) or Nairobi to Kisumu (~345 km) add highway distance freight. Conversely, choosing Fragile-Only Crating over White-Glove Full Pack trims packing labor if you prefer boxing clothes and books yourself.',
+          'For cross-county highway moves connecting Nairobi to Naivasha, Nakuru, Meru, Kisii, Eldoret, Kisumu, Kakamega, Mombasa, Kilifi, and Malindi, pricing uses a dedicated highway mobilization rate around KES 40,000 for a 1-bedroom, KES 70,000 for a 2-bedroom, and KES 90,000 for a 3-bedroom residence (with exact variation by distance, packing tier, and floor access).',
         ],
       },
     ],

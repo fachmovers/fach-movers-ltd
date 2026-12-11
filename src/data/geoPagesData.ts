@@ -488,15 +488,22 @@ export const GEO_LANDING_PAGES: GeoLandingPage[] = [
   makeGeoPage('long-distance-movers-kenya', {
     regionLabel: 'Inter-County Express',
     title: 'Long-Distance Movers Kenya',
-    headline: 'Cross-county long-distance movers serving Nairobi, Coast, Rift & Western Kenya.',
+    headline: 'Cross-county long-distance movers serving Nairobi, Coast, Rift, Central & Western Kenya.',
     intro:
-      'Direct truck allocation or consolidated runs with numbered cargo seals and live dashboard status.',
+      'Direct truck allocation serving Nairobi to Mombasa, Kisumu, Eldoret, Nakuru, Naivasha, Meru, Kakamega, Kisii, Kilifi, and Malindi with numbered cargo seals and live dashboard status.',
     defaultServiceType: 'long_distance',
     originCity: 'Nairobi',
     destinationCity: 'Mombasa',
     destinationArea: 'Nyali',
-    defaultPropertySize: '3_bedroom',
+    defaultPropertySize: '2_bedroom',
     neighborhoods: KENYA_CORRIDORS,
+    startingRates: [
+      { size: 'Studio / Bedsitter (Inter-County)', crew: '3 Movers · 3-Ton Truck', rateKes: 'KES 25,400 – 29,800' },
+      { size: '1 Bedroom (Nairobi ↔ Upcountry / Coast)', crew: '4 Movers · 4-Ton Truck', rateKes: 'KES 36,900 – 42,200' },
+      { size: '2 Bedroom (Nairobi ↔ Upcountry / Coast)', crew: '5 Movers · 5-Ton Truck', rateKes: 'KES 65,700 – 73,700' },
+      { size: '3 Bedroom (Nairobi ↔ Upcountry / Coast)', crew: '6 Movers · 7-Ton Truck', rateKes: 'KES 85,200 – 94,000' },
+      { size: '4+ Bedroom Villa (Inter-County)', crew: '8 Movers · 10-Ton Fleet', rateKes: 'KES 118,100+' },
+    ],
   }),
   makeGeoPage('logistics-and-transportation-kenya', {
     regionLabel: 'Supply Chain & Fleet',

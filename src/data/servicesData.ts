@@ -178,18 +178,18 @@ export const CORE_SERVICES: ServiceDetail[] = [
     code: '04',
     title: 'Long-Distance Inter-County Relocation',
     shortTitle: 'Long-Distance Kenya',
-    kicker: 'Nairobi ↔ Mombasa · Nakuru · Kisumu · Eldoret · Nanyuki',
+    kicker: 'Nairobi ↔ Mombasa · Kisumu · Eldoret · Nakuru · Meru · Malindi',
     summary:
-      'Dedicated and consolidated highway moving corridors connecting all 47 Kenyan counties.',
+      'Dedicated and consolidated highway moving corridors connecting Nairobi with all 47 Kenyan counties.',
     description:
-      'Cross-country moves demand weather-sealed cargo bays, experienced highway drivers, and reliable arrival timing. From Nairobi-to-Mombasa coastal moves to Rift Valley and Western Kenya relocations, your cargo is sealed at origin and tracked through your Customer Dashboard.',
+      'Cross-country moves demand weather-sealed cargo bays, experienced highway drivers, and predictable corridor pricing (from ~KES 40,000 for 1BR, ~KES 70,000 for 2BR, and ~KES 90,000 for 3BR). From Nairobi to Mombasa, Kisumu, Eldoret, Nakuru, Naivasha, Meru, Kakamega, Kisii, Kilifi, and Malindi, your cargo is sealed at origin and tracked through your Customer Dashboard.',
     imagePath: '/assets/web/hero-fleet.webp',
     imageAlt: 'Fach Movers long-haul enclosed container truck with loading ramp and uniformed crew',
-    startingKes: 38000,
+    startingKes: 36900,
     crewRange: '4 – 6 highway crew',
-    fleetSpec: 'Long-Haul 7-Ton & 10-Ton Sealed Box Trucks',
+    fleetSpec: 'Long-Haul 5-Ton to 10-Ton Sealed Box Trucks',
     quoteServiceType: 'long_distance',
-    quotePropertySize: '3_bedroom',
+    quotePropertySize: '2_bedroom',
     deliverables: [
       {
         title: 'Security Seal & Manifest Log',

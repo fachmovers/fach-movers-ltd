@@ -1,24 +1,62 @@
 import { ArrowRight, Check } from 'lucide-react';
 import type { PropertySize, ServiceType } from '../types/moving';
 import {
+  calculateInstantQuote,
   formatKes,
   PACKING_TIER_META,
   PROPERTY_SIZE_META,
 } from '../lib/quoteEngine';
 
 interface PricingPageProps {
-  onOpenCalculator: (size?: PropertySize, service?: ServiceType) => void;
+  onOpenCalculator: (size?: PropertySize, service?: ServiceType, destinationCity?: string) => void;
   onBookDirect: (size?: PropertySize, service?: ServiceType) => void;
 }
 
-const LONG_DISTANCE_CORRIDORS = [
-  { route: 'Nairobi ↔ Naivasha', km: '90 km', sample2Br: 'KES 31,500', sample3Br: 'KES 44,500' },
-  { route: 'Nairobi ↔ Nakuru', km: '160 km', sample2Br: 'KES 38,500', sample3Br: 'KES 53,000' },
-  { route: 'Nairobi ↔ Nanyuki', km: '195 km', sample2Br: 'KES 41,500', sample3Br: 'KES 57,500' },
-  { route: 'Nairobi ↔ Eldoret', km: '310 km', sample2Br: 'KES 52,500', sample3Br: 'KES 72,000' },
-  { route: 'Nairobi ↔ Kisumu', km: '345 km', sample2Br: 'KES 56,000', sample3Br: 'KES 76,500' },
-  { route: 'Nairobi ↔ Mombasa', km: '485 km', sample2Br: 'KES 69,500', sample3Br: 'KES 94,000' },
-];
+const INTER_COUNTY_DESTINATIONS = [
+  'Naivasha',
+  'Nakuru',
+  'Nanyuki',
+  'Meru',
+  'Kisii',
+  'Eldoret',
+  'Kisumu',
+  'Kakamega',
+  'Mombasa',
+  'Kilifi',
+  'Malindi',
+] as const;
+
+function getCorridorEstimate(destinationCity: string, propertySize: PropertySize) {
+  return calculateInstantQuote({
+    serviceType: 'long_distance',
+    propertySize,
+    originCity: 'Nairobi',
+    originArea: 'Westlands',
+    destinationCity,
+    destinationArea: 'CBD',
+    originFloor: 0,
+    destinationFloor: 0,
+    hasElevatorOrigin: true,
+    hasElevatorDest: true,
+    packingTier: 'standard',
+    storageDays: 0,
+    extraServices: [],
+  });
+}
+
+const LONG_DISTANCE_CORRIDORS = INTER_COUNTY_DESTINATIONS.map((city) => {
+  const q1 = getCorridorEstimate(city, '1_bedroom');
+  const q2 = getCorridorEstimate(city, '2_bedroom');
+  const q3 = getCorridorEstimate(city, '3_bedroom');
+  return {
+    city,
+    route: `Nairobi ↔ ${city}`,
+    km: `${q2.distanceKm} km`,
+    sample1Br: formatKes(q1.estimatedTotalKes),
+    sample2Br: formatKes(q2.estimatedTotalKes),
+    sample3Br: formatKes(q3.estimatedTotalKes),
+  };
+});
 
 export function PricingPage({ onOpenCalculator, onBookDirect }: PricingPageProps) {
   return (
@@ -184,7 +222,7 @@ export function PricingPage({ onOpenCalculator, onBookDirect }: PricingPageProps
               Long-Distance Inter-County Highway Estimates
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Sample all-inclusive estimates including Standard Protection and highway distance freight.
+              Benchmark all-inclusive estimates from Nairobi including Standard Protection, enclosed truck dispatch, and highway distance freight (1BR ~KES 40,000 · 2BR ~KES 70,000 · 3BR ~KES 90,000).
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -192,9 +230,11 @@ export function PricingPage({ onOpenCalculator, onBookDirect }: PricingPageProps
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
                   <th className="py-3 px-6">Corridor</th>
-                  <th className="py-3 px-6">Highway Distance</th>
-                  <th className="py-3 px-6 text-right">2-Bedroom Estimate</th>
-                  <th className="py-3 px-6 text-right">3-Bedroom Estimate</th>
+                  <th className="py-3 px-6">Est. Distance</th>
+                  <th className="py-3 px-6 text-right">1-Bedroom</th>
+                  <th className="py-3 px-6 text-right">2-Bedroom</th>
+                  <th className="py-3 px-6 text-right">3-Bedroom</th>
+                  <th className="py-3 px-6 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-xs">
@@ -203,10 +243,22 @@ export function PricingPage({ onOpenCalculator, onBookDirect }: PricingPageProps
                     <td className="py-3.5 px-6 font-semibold text-slate-900">{row.route}</td>
                     <td className="py-3.5 px-6 font-mono tabular-nums text-slate-600">{row.km}</td>
                     <td className="py-3.5 px-6 text-right font-mono tabular-nums text-slate-900">
+                      {row.sample1Br}
+                    </td>
+                    <td className="py-3.5 px-6 text-right font-mono tabular-nums font-semibold text-slate-900">
                       {row.sample2Br}
                     </td>
                     <td className="py-3.5 px-6 text-right font-mono tabular-nums font-semibold text-slate-900">
                       {row.sample3Br}
+                    </td>
+                    <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => onOpenCalculator('2_bedroom', 'long_distance', row.city)}
+                        className="font-semibold text-[#B45309] hover:text-[#D97706] cursor-pointer"
+                      >
+                        Quote Route
+                      </button>
                     </td>
                   </tr>
                 ))}

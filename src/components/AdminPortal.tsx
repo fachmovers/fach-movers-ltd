@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
   ClipboardList,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   Lock,
   LogOut,
+  MailCheck,
   MapPin,
   Package,
   Phone,
+  RefreshCw,
   Search,
   ShieldCheck,
   Truck,
@@ -23,9 +29,22 @@ import type {
   MoveBooking,
   SavedQuote,
 } from '../types/moving';
-import { ADMIN_EMAIL, signInWithGoogle, signOutUser } from '../lib/firebase';
+import {
+  ADMIN_EMAIL,
+  attachPasswordToCurrentUser,
+  claimAccountWithEmail,
+  FIREBASE_PROJECT_ID,
+  refreshCurrentUser,
+  sendAdminPasswordReset,
+  sendVerificationEmail,
+  signInWithEmail,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+  signOutUser,
+} from '../lib/firebase';
 import {
   adminUpdateDispatch,
+  isAdminEmail,
   isAdminUser,
   subscribeAllBookingsAdmin,
   subscribeAllQuotesAdmin,
@@ -43,6 +62,7 @@ interface AdminPortalProps {
   user: User | null;
   authReady: boolean;
   onNavigatePath: (path: string) => void;
+  onRefreshAuth?: () => Promise<void>;
 }
 
 const STATUS_LABELS: Record<BookingStatus, string> = {
@@ -66,8 +86,85 @@ const STATUS_TEXT_CLASS: Record<BookingStatus, string> = {
 };
 
 type AdminSection = 'orders' | 'quotes';
+type AuthMode = 'signin' | 'claim';
 
-export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProps) {
+interface AuthErrorDiagnosis {
+  message: string;
+  suggestRedirect?: boolean;
+  suggestEnableEmail?: boolean;
+  suggestAuthorizeDomain?: boolean;
+}
+
+function diagnoseFirebaseAuthError(err: unknown): AuthErrorDiagnosis {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const rawMessage = err instanceof Error ? err.message : String(err || '');
+  const combined = `${code} ${rawMessage}`.toLowerCase();
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+
+  if (combined.includes('unauthorized-domain')) {
+    return {
+      message: `Domain "${hostname}" is not authorized for Firebase sign-in yet. Add "${hostname}" in Firebase Console under Authentication → Settings → Authorized domains, or sign in with Email & Password once enabled.`,
+      suggestAuthorizeDomain: true,
+    };
+  }
+  if (combined.includes('operation-not-allowed')) {
+    return {
+      message: `Email/Password sign-in is currently disabled in Firebase Console (project ${FIREBASE_PROJECT_ID}). Enable the Email/Password provider under Authentication → Sign-in method, or use Sign In with Google.`,
+      suggestEnableEmail: true,
+    };
+  }
+  if (combined.includes('popup-blocked') || combined.includes('cancelled-popup-request')) {
+    return {
+      message: 'Your browser blocked the Google sign-in popup window. Click "Use Redirect Sign-In" below to complete authentication.',
+      suggestRedirect: true,
+    };
+  }
+  if (combined.includes('popup-closed-by-user')) {
+    return {
+      message: 'Google sign-in window closed before finishing. Click Sign In again or try Redirect Sign-In.',
+      suggestRedirect: true,
+    };
+  }
+  if (combined.includes('email-already-in-use')) {
+    return {
+      message: `${ADMIN_EMAIL} already has an account. Switch to "Sign In with Password" (or click Forgot Password), or sign in with Google and link a password inside the portal.`,
+    };
+  }
+  if (
+    combined.includes('invalid-credential') ||
+    combined.includes('wrong-password') ||
+    combined.includes('user-not-found')
+  ) {
+    return {
+      message:
+        'Email or password did not match. If you have not set a password yet, switch to "Claim Admin Account" or click "Forgot Password?" to receive a setup link.',
+    };
+  }
+  if (combined.includes('weak-password')) {
+    return {
+      message: 'Please choose a stronger password (at least 8 characters including letters and numbers).',
+    };
+  }
+  if (combined.includes('requires-recent-login')) {
+    return {
+      message: 'For security, please sign out and sign back in right before setting your password.',
+    };
+  }
+  if (combined.includes('too-many-requests')) {
+    return {
+      message: 'Too many sign-in attempts. Please wait a minute and try again, or use Google Sign-In.',
+    };
+  }
+  return {
+    message: rawMessage || 'Authentication could not complete. Please verify your details and try again.',
+  };
+}
+
+export function AdminPortal({ user, authReady, onNavigatePath, onRefreshAuth }: AdminPortalProps) {
+  const matchesAdminEmail = isAdminEmail(user);
   const isAdmin = isAdminUser(user);
 
   const [section, setSection] = useState<AdminSection>('orders');
@@ -90,8 +187,23 @@ export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProp
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
+  // Auth & account claim state
   const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
+  const [authEmail, setAuthEmail] = useState(ADMIN_EMAIL);
+  const [authPassword, setAuthPassword] = useState('');
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authDiagnosis, setAuthDiagnosis] = useState<AuthErrorDiagnosis | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  // Verification refresh & link password modal state
+  const [refreshingVerify, setRefreshingVerify] = useState(false);
+  const [showLinkPasswordModal, setShowLinkPasswordModal] = useState(false);
+  const [linkPassword, setLinkPassword] = useState('');
+  const [linkConfirmPassword, setLinkConfirmPassword] = useState('');
+  const [linkingPassword, setLinkingPassword] = useState(false);
+  const [linkPasswordError, setLinkPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -197,31 +309,161 @@ export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProp
     );
   }, [quotes, searchQuery]);
 
-  const handleAdminSignIn = async () => {
-    setAuthError(null);
+  const handleAdminGoogleSignIn = async () => {
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
     setSigningIn(true);
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError('Google sign-in could not complete. Please allow popups and try again.');
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
+    setSigningIn(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
+      setSigningIn(false);
+    }
+  };
+
+  const handleEmailAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
+
+    const trimmedEmail = authEmail.trim();
+    if (!trimmedEmail || !authPassword) {
+      setAuthDiagnosis({ message: 'Enter your administrator email and password.' });
+      return;
+    }
+
+    if (authMode === 'claim') {
+      if (authPassword.length < 8) {
+        setAuthDiagnosis({ message: 'Password must be at least 8 characters long.' });
+        return;
       }
+      if (authPassword !== authConfirmPassword) {
+        setAuthDiagnosis({ message: 'Passwords do not match. Please re-enter carefully.' });
+        return;
+      }
+    }
+
+    setSigningIn(true);
+    try {
+      if (authMode === 'claim') {
+        await claimAccountWithEmail(trimmedEmail, authPassword);
+        setAuthNotice(
+          `Account claimed and verification email sent to ${trimmedEmail}. Click the verification link in your inbox, then click Refresh Access.`
+        );
+      } else {
+        await signInWithEmail(trimmedEmail, authPassword);
+      }
+      setAuthPassword('');
+      setAuthConfirmPassword('');
+    } catch (err) {
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
+    const targetEmail = authEmail.trim() || ADMIN_EMAIL;
+    setSigningIn(true);
+    try {
+      await sendAdminPasswordReset(targetEmail);
+      setAuthNotice(
+        `Password setup / reset email sent to ${targetEmail}. Check your inbox (and spam folder), set your password, then sign in.`
+      );
+    } catch (err) {
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
     } finally {
       setSigningIn(false);
     }
   };
 
   const handleSwitchAccount = async () => {
-    setAuthError(null);
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
     setSigningIn(true);
     try {
       await signOutUser();
       await signInWithGoogle();
-    } catch {
-      setAuthError('Unable to switch Google account. Please try again.');
+    } catch (err) {
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
+    setRefreshingVerify(true);
+    try {
+      if (onRefreshAuth) {
+        await onRefreshAuth();
+      } else {
+        await refreshCurrentUser();
+      }
+      setAuthNotice('Checked account status. If you clicked the email link, admin access unlocks immediately.');
+    } catch (err) {
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
+    } finally {
+      setRefreshingVerify(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setAuthDiagnosis(null);
+    setAuthNotice(null);
+    setRefreshingVerify(true);
+    try {
+      await sendVerificationEmail();
+      setAuthNotice(`Verification email resent to ${user?.email || ADMIN_EMAIL}. Check your inbox.`);
+    } catch (err) {
+      setAuthDiagnosis(diagnoseFirebaseAuthError(err));
+    } finally {
+      setRefreshingVerify(false);
+    }
+  };
+
+  const handleLinkPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLinkPasswordError(null);
+    if (linkPassword.length < 8) {
+      setLinkPasswordError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (linkPassword !== linkConfirmPassword) {
+      setLinkPasswordError('Passwords do not match.');
+      return;
+    }
+    setLinkingPassword(true);
+    try {
+      await attachPasswordToCurrentUser(linkPassword);
+      if (onRefreshAuth) {
+        await onRefreshAuth();
+      }
+      setShowLinkPasswordModal(false);
+      setLinkPassword('');
+      setLinkConfirmPassword('');
+      setSavedToast('Login password linked to your admin account');
+      setTimeout(() => setSavedToast(null), 4000);
+    } catch (err) {
+      setLinkPasswordError(diagnoseFirebaseAuthError(err).message);
+    } finally {
+      setLinkingPassword(false);
     }
   };
 
@@ -309,40 +551,292 @@ export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProp
   }
 
   if (!user) {
-    return (
-      <div className="min-h-[calc(100vh-4rem)] bg-[#0B1426] flex items-center justify-center px-4 py-16">
-        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-xl p-8 sm:p-10">
-          <p className="text-xs font-medium text-[#B45309] mb-2">
-            Fach Movers Operations Control
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
-            Admin Dispatch & Orders Portal
-          </h1>
-          <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-            Sign in with the authorized administrator Google account ({ADMIN_EMAIL}) to track every customer booking, assign crews and trucks, verify deposits, and monitor instant quote leads.
-          </p>
+    const firebaseProvidersUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`;
+    const firebaseSettingsUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`;
 
-          <div className="mt-6 pt-6 border-t border-slate-100 flex flex-wrap items-center gap-3">
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-[#0B1426] flex items-center justify-center px-4 py-12">
+        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-9 space-y-6">
+          <div>
+            <p className="text-xs font-medium text-[#B45309] mb-1.5">
+              Fach Movers Operations Control
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+              Admin Dispatch & Orders Portal
+            </h1>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Authorized for <span className="font-semibold text-slate-900">{ADMIN_EMAIL}</span>. Sign in with Google, sign in with your password, or claim your admin account to set a password.
+            </p>
+          </div>
+
+          {/* Primary Google Sign-In + Redirect Fallback */}
+          <div className="space-y-2.5">
             <button
               type="button"
               disabled={signingIn}
-              onClick={handleAdminSignIn}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-[#0B1426] bg-[#FFB400] rounded-lg hover:bg-[#FFC233] transition-colors cursor-pointer disabled:opacity-60"
+              onClick={handleAdminGoogleSignIn}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-[#0B1426] bg-[#FFB400] rounded-lg hover:bg-[#FFC233] transition-colors cursor-pointer disabled:opacity-60"
             >
               <Lock className="w-4 h-4" />
-              {signingIn ? 'Opening Google Sign-In...' : 'Sign In as Administrator'}
+              {signingIn ? 'Authenticating...' : 'Continue with Google'}
               <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={handleGoogleRedirectSignIn}
+                className="font-medium text-[#102A5C] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                Popup blocked? Use Redirect Sign-In
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigatePath('/')}
+                className="inline-flex items-center gap-1 font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Site
+              </button>
+            </div>
+          </div>
+
+          {/* Divider */}
+          <div className="relative flex items-center">
+            <div className="flex-grow border-t border-slate-200" />
+            <span className="px-3 text-[11px] font-medium text-slate-400">
+              or Administrator Email & Password
+            </span>
+            <div className="flex-grow border-t border-slate-200" />
+          </div>
+
+          {/* Sign In / Claim Mode Switcher */}
+          <div>
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg mb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setAuthDiagnosis(null);
+                  setAuthNotice(null);
+                }}
+                className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  authMode === 'signin'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Sign In with Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('claim');
+                  setAuthDiagnosis(null);
+                  setAuthNotice(null);
+                }}
+                className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  authMode === 'claim'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Claim Account / Set Password
+              </button>
+            </div>
+
+            <form onSubmit={handleEmailAuthSubmit} className="space-y-3.5">
+              <label className="block text-xs font-medium text-slate-700">
+                Administrator Email
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  className="mt-1 block w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-[#102A5C]"
+                />
+              </label>
+
+              <label className="block text-xs font-medium text-slate-700">
+                {authMode === 'claim' ? 'Create Password (min. 8 characters)' : 'Password'}
+                <div className="relative mt-1">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={authMode === 'claim' ? 8 : 1}
+                    autoComplete={authMode === 'claim' ? 'new-password' : 'current-password'}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder={authMode === 'claim' ? 'Choose a strong password' : 'Enter your password'}
+                    className="block w-full h-10 pl-3 pr-10 border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-[#102A5C]"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </label>
+
+              {authMode === 'claim' && (
+                <label className="block text-xs font-medium text-slate-700">
+                  Confirm Password
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={authConfirmPassword}
+                    onChange={(e) => setAuthConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="mt-1 block w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-[#102A5C]"
+                  />
+                </label>
+              )}
+
+              <div className="flex items-center justify-between pt-1">
+                {authMode === 'signin' ? (
+                  <button
+                    type="button"
+                    disabled={signingIn}
+                    onClick={handlePasswordReset}
+                    className="text-xs font-medium text-[#102A5C] hover:underline cursor-pointer"
+                  >
+                    Forgot / Reset Password?
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500">
+                    Sends a verification link to confirm ownership.
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={signingIn}
+                className="w-full h-10 bg-[#102A5C] text-white text-xs font-semibold rounded-lg hover:bg-[#0B1E44] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {signingIn
+                  ? 'Processing...'
+                  : authMode === 'claim'
+                    ? 'Claim Admin Account & Set Password'
+                    : 'Sign In to Admin Portal'}
+              </button>
+            </form>
+          </div>
+
+          {authNotice && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+              {authNotice}
+            </div>
+          )}
+
+          {authDiagnosis && (
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 space-y-2">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                <span>{authDiagnosis.message}</span>
+              </div>
+              {authDiagnosis.suggestRedirect && (
+                <button
+                  type="button"
+                  onClick={handleGoogleRedirectSignIn}
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#102A5C] underline cursor-pointer"
+                >
+                  Sign In via Redirect Now
+                </button>
+              )}
+              {(authDiagnosis.suggestEnableEmail || authDiagnosis.suggestAuthorizeDomain) && (
+                <div className="pt-1 text-[11px] text-red-700 space-y-1">
+                  {authDiagnosis.suggestEnableEmail && (
+                    <div>
+                      Firebase Sign-in Providers:{' '}
+                      <span className="font-mono break-all select-all">{firebaseProvidersUrl}</span>
+                    </div>
+                  )}
+                  {authDiagnosis.suggestAuthorizeDomain && (
+                    <div>
+                      Authorized Domains:{' '}
+                      <span className="font-mono break-all select-all">{firebaseSettingsUrl}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (matchesAdminEmail && !user.emailVerified) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-[#0B1426] flex items-center justify-center px-4 py-16">
+        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-xl p-8 sm:p-10 space-y-5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#B45309]">
+            <MailCheck className="w-4 h-4" />
+            Email Verification Required
+          </div>
+          <div>
+            <h1 className="font-display text-2xl font-bold text-slate-900">
+              Verify {user.email} to Unlock Admin Access
+            </h1>
+            <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+              Your account is claimed as the administrator, and a verification link was sent to{' '}
+              <span className="font-semibold text-slate-900">{user.email}</span>. Click the link in your inbox, then click <span className="font-semibold">Refresh Access</span> below.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={refreshingVerify}
+              onClick={handleRefreshVerification}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-[#0B1426] bg-[#FFB400] rounded-lg hover:bg-[#FFC233] cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshingVerify ? 'animate-spin' : ''}`} />
+              {refreshingVerify ? 'Checking...' : "I've Verified — Refresh Access"}
             </button>
             <button
               type="button"
-              onClick={() => onNavigatePath('/')}
-              className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+              disabled={refreshingVerify}
+              onClick={handleResendVerification}
+              className="px-4 py-2.5 text-xs font-semibold text-[#102A5C] border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer disabled:opacity-60"
             >
-              <ArrowLeft className="w-4 h-4" />
-              Back to Website
+              Resend Verification Email
+            </button>
+            <button
+              type="button"
+              disabled={refreshingVerify}
+              onClick={handleSwitchAccount}
+              className="px-4 py-2.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              Use Google Sign-In Instead
+            </button>
+            <button
+              type="button"
+              onClick={() => signOutUser()}
+              className="px-3 py-2.5 text-xs font-medium text-slate-500 hover:text-red-700 cursor-pointer"
+            >
+              Sign Out
             </button>
           </div>
-          {authError && <p className="mt-4 text-xs text-red-700">{authError}</p>}
+
+          {authNotice && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+              {authNotice}
+            </div>
+          )}
+          {authDiagnosis && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
+              {authDiagnosis.message}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -370,16 +864,28 @@ export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProp
             </button>
             <button
               type="button"
-              onClick={() => onNavigatePath('/dashboard')}
+              onClick={() => signOutUser()}
               className="px-4 py-2.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
             >
-              Open Customer Dashboard
+              Sign Out for Email Login
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigatePath('/dashboard')}
+              className="px-4 py-2.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              Customer Dashboard
             </button>
           </div>
+          {authDiagnosis && (
+            <p className="mt-4 text-xs text-red-700">{authDiagnosis.message}</p>
+          )}
         </div>
       </div>
     );
   }
+
+  const hasPasswordLinked = user.providerData.some((p) => p.providerId === 'password');
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50">
@@ -397,6 +903,19 @@ export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProp
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              {!hasPasswordLinked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkPasswordError(null);
+                    setShowLinkPasswordModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white border border-amber-400/50 bg-amber-500/15 rounded-lg hover:bg-amber-500/25 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-[#FFB400]" />
+                  Set Login Password
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onNavigatePath('/dashboard')}
@@ -423,6 +942,60 @@ export function AdminPortal({ user, authReady, onNavigatePath }: AdminPortalProp
               </button>
             </div>
           </div>
+
+          {showLinkPasswordModal && (
+            <div className="mt-5 p-5 bg-[#101E38] border border-white/20 rounded-xl max-w-md">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-white inline-flex items-center gap-1.5">
+                  <KeyRound className="w-4 h-4 text-[#FFB400]" />
+                  Set Password for {user.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowLinkPasswordModal(false)}
+                  className="text-slate-400 hover:text-white cursor-pointer"
+                  aria-label="Close set password panel"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-300 mb-3">
+                Add a password to your Google-verified admin account so you can sign in with either Google or Email & Password.
+              </p>
+              <form onSubmit={handleLinkPasswordSubmit} className="space-y-3">
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={linkPassword}
+                  onChange={(e) => setLinkPassword(e.target.value)}
+                  placeholder="New password (min. 8 characters)"
+                  className="w-full h-9 px-3 bg-[#0B1426] border border-white/20 rounded-lg text-xs text-white placeholder:text-slate-400"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={linkConfirmPassword}
+                  onChange={(e) => setLinkConfirmPassword(e.target.value)}
+                  placeholder="Confirm password"
+                  className="w-full h-9 px-3 bg-[#0B1426] border border-white/20 rounded-lg text-xs text-white placeholder:text-slate-400"
+                />
+                {linkPasswordError && (
+                  <p className="text-xs text-red-300">{linkPasswordError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={linkingPassword}
+                  className="w-full h-9 bg-[#FFB400] text-[#0B1426] text-xs font-semibold rounded-lg hover:bg-[#FFC233] cursor-pointer disabled:opacity-60"
+                >
+                  {linkingPassword ? 'Saving Password...' : 'Save Login Password'}
+                </button>
+              </form>
+            </div>
+          )}
 
           {/* Live 6-Metric Operational Summary */}
           <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

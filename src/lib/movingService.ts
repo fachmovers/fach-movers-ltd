@@ -42,8 +42,12 @@ function makeDocId(prefix: string): string {
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
+export function isAdminEmail(user: User | null): boolean {
+  return Boolean(user?.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+}
+
 export function isAdminUser(user: User | null): boolean {
-  return Boolean(user && user.email === ADMIN_EMAIL && user.emailVerified);
+  return Boolean(isAdminEmail(user) && user?.emailVerified);
 }
 
 export async function ensureUserProfile(user: User, preferredHub: HubName = 'Nairobi Westlands'): Promise<UserProfile | null> {
