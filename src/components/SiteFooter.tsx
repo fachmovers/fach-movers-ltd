@@ -63,7 +63,7 @@ export function SiteFooter({ onNavigatePath }: SiteFooterProps) {
               <li>{navAnchor('/book', 'Book a Move')}</li>
               <li>{navAnchor('/contact', 'Contact & Offices')}</li>
               <li>{navAnchor('/blog', 'Relocation Guides')}</li>
-              <li>{navAnchor('/admin', 'Admin Portal')}</li>
+              <li>{navAnchor('/admin', 'Admin Login / Portal')}</li>
             </ul>
           </div>
 
