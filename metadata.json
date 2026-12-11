@@ -1,0 +1,6 @@
+{
+  "name": "Fach Movers & Logistics",
+  "description": "Residential, corporate, and long-distance moving across Kenya with instant quote calculation, online booking, and live customer move tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

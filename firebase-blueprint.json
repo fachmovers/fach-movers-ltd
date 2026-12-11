@@ -1,0 +1,489 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile and contact details for Fach Movers & Logistics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "preferredHub": {
+          "type": "string",
+          "enum": [
+            "Nairobi Westlands",
+            "Nairobi Embakasi",
+            "Mombasa",
+            "Kitengela"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "phone",
+        "preferredHub",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedQuote": {
+      "title": "SavedQuote",
+      "description": "An instant moving quote calculation saved by a customer.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenceCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": [
+            "residential",
+            "corporate",
+            "long_distance",
+            "commercial"
+          ]
+        },
+        "propertySize": {
+          "type": "string",
+          "enum": [
+            "bedsitter",
+            "1_bedroom",
+            "2_bedroom",
+            "3_bedroom",
+            "4_plus_villa",
+            "small_office",
+            "enterprise_floor"
+          ]
+        },
+        "originCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "originArea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "destinationCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "destinationArea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "distanceKm": {
+          "type": "number"
+        },
+        "originFloor": {
+          "type": "number"
+        },
+        "destinationFloor": {
+          "type": "number"
+        },
+        "hasElevatorOrigin": {
+          "type": "boolean"
+        },
+        "hasElevatorDest": {
+          "type": "boolean"
+        },
+        "packingTier": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "white_glove",
+            "fragile_only"
+          ]
+        },
+        "storageDays": {
+          "type": "number"
+        },
+        "extraServices": {
+          "type": "array",
+          "description": "Bounded up to 8 add-on service keys"
+        },
+        "baseFeeKes": {
+          "type": "number"
+        },
+        "distanceFeeKes": {
+          "type": "number"
+        },
+        "packingFeeKes": {
+          "type": "number"
+        },
+        "accessFeeKes": {
+          "type": "number"
+        },
+        "storageFeeKes": {
+          "type": "number"
+        },
+        "insuranceFeeKes": {
+          "type": "number"
+        },
+        "estimatedTotalKes": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "saved",
+            "converted",
+            "expired"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "referenceCode",
+        "serviceType",
+        "propertySize",
+        "originCity",
+        "originArea",
+        "destinationCity",
+        "destinationArea",
+        "distanceKm",
+        "originFloor",
+        "destinationFloor",
+        "hasElevatorOrigin",
+        "hasElevatorDest",
+        "packingTier",
+        "storageDays",
+        "extraServices",
+        "baseFeeKes",
+        "distanceFeeKes",
+        "packingFeeKes",
+        "accessFeeKes",
+        "storageFeeKes",
+        "insuranceFeeKes",
+        "estimatedTotalKes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MoveBooking": {
+      "title": "MoveBooking",
+      "description": "Confirmed or scheduled relocation booking managed through the customer dashboard.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingRef": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "quoteRef": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "customerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": [
+            "residential",
+            "corporate",
+            "long_distance",
+            "commercial"
+          ]
+        },
+        "propertySize": {
+          "type": "string",
+          "enum": [
+            "bedsitter",
+            "1_bedroom",
+            "2_bedroom",
+            "3_bedroom",
+            "4_plus_villa",
+            "small_office",
+            "enterprise_floor"
+          ]
+        },
+        "originCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "originArea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "destinationCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "destinationArea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "hubAssigned": {
+          "type": "string",
+          "enum": [
+            "Nairobi Westlands",
+            "Nairobi Embakasi",
+            "Mombasa",
+            "Kitengela"
+          ]
+        },
+        "moveDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timeWindow": {
+          "type": "string",
+          "enum": [
+            "07:30 AM - 10:30 AM",
+            "11:00 AM - 02:00 PM",
+            "02:30 PM - 05:30 PM"
+          ]
+        },
+        "packingTier": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "white_glove",
+            "fragile_only"
+          ]
+        },
+        "originFloor": {
+          "type": "number"
+        },
+        "destinationFloor": {
+          "type": "number"
+        },
+        "hasElevatorOrigin": {
+          "type": "boolean"
+        },
+        "hasElevatorDest": {
+          "type": "boolean"
+        },
+        "distanceKm": {
+          "type": "number"
+        },
+        "estimatedTotalKes": {
+          "type": "number"
+        },
+        "depositPaidKes": {
+          "type": "number"
+        },
+        "specialInstructions": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending_survey",
+            "confirmed",
+            "crew_assigned",
+            "packing",
+            "in_transit",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "crewLeadName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "vehiclePlate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "bookingRef",
+        "quoteRef",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "serviceType",
+        "propertySize",
+        "originCity",
+        "originArea",
+        "destinationCity",
+        "destinationArea",
+        "hubAssigned",
+        "moveDate",
+        "timeWindow",
+        "packingTier",
+        "originFloor",
+        "destinationFloor",
+        "hasElevatorOrigin",
+        "hasElevatorDest",
+        "distanceKm",
+        "estimatedTotalKes",
+        "depositPaidKes",
+        "specialInstructions",
+        "status",
+        "crewLeadName",
+        "vehiclePlate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookingInventoryItem": {
+      "title": "BookingInventoryItem",
+      "description": "Itemized household or office inventory item attached to a move booking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "room": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "fragile": {
+          "type": "boolean"
+        },
+        "packed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "room",
+        "quantity",
+        "fragile",
+        "packed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private customer profile documents isolated to the owning user or admin."
+    },
+    "/quotes/{quoteId}": {
+      "schema": {
+        "$ref": "#/entities/SavedQuote"
+      },
+      "description": "Saved moving quotes linked to the owning customer."
+    },
+    "/bookings/{bookingId}": {
+      "schema": {
+        "$ref": "#/entities/MoveBooking"
+      },
+      "description": "Move bookings and live operational tracking state."
+    },
+    "/bookings/{bookingId}/items/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/BookingInventoryItem"
+      },
+      "description": "Itemized packing checklist subcollection scoped under a move booking."
+    }
+  }
+}
